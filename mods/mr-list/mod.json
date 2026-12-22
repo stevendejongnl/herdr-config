@@ -1,0 +1,6 @@
+{
+  "name": "mr-list",
+  "title": "Merge requests",
+  "description": "Open GitLab merge requests for the branch each open tab is on.",
+  "place": "none"
+}

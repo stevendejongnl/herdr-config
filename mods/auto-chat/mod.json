@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "title": "Auto Chat",
+  "palette": [
+    { "title": "Chat / terminal: switch", "command": "auto-chat.toggle", "words": "agent chat terminal toggle switch zoom claude" }
+  ]
+}

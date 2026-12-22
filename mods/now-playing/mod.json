@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Now Playing",
+  "overlay": { "kind": "window", "key": "now-playing", "frame": "none" },
+  "palette": [
+    { "title": "Now Playing", "command": "mod.open", "args": { "name": "now-playing" }, "group": "Music", "words": "now playing media spotify music player playback volume playlists" }
+  ]
+}

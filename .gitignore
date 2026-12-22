@@ -1,0 +1,44 @@
+# Track only the person's own setup. Herdr writes the rest (state, telemetry, shipped files).
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/keys.json
+!/settings.json
+!/layouts/
+/layouts/*
+!/layouts/main-copy.json
+!/themes/
+/themes/*
+!/themes/atom-one-dark.json
+!/mods/
+/mods/*
+!/mods/auto-chat/
+!/mods/better-alerts/
+!/mods/gitview/
+!/mods/gitview-agents/
+!/mods/gitview-ask/
+!/mods/gitview-diff/
+!/mods/gitview-keys/
+!/mods/gitview-mark/
+!/mods/gitview-sidebar/
+!/mods/gitview-tab/
+!/mods/gitview-tracing/
+!/mods/jump/
+!/mods/mr-list/
+!/mods/now-playing/
+!/mods/revive/
+!/mods/sessions-history/
+!/mods/sheet-tabs/
+!/mods/terminal-chat/
+!/mods/tmux/
+# generated type files and caches inside mods
+gpui-kit.d.ts
+herdr.d.ts
+jsconfig.json
+__pycache__/
+node_modules/
+*.log
+# built on this machine from ChmaraX/herdr-gitview; paths of this machine
+mods/gitview/bin/
+mods/gitview/config.json
