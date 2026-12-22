@@ -5,6 +5,7 @@
 !/LICENSE
 !/keys.json
 !/settings.json
+!/secrets/
 !/layouts/
 /layouts/*
 !/layouts/main-copy.json
@@ -26,8 +27,10 @@
 !/mods/gitview-tracing/
 !/mods/jump/
 !/mods/mr-list/
+!/mods/new-menu/
 !/mods/now-playing/
 !/mods/revive/
+!/mods/secrets/
 !/mods/sessions-history/
 !/mods/sheet-side/
 !/mods/sheet-tabs/

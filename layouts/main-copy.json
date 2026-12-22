@@ -265,6 +265,16 @@
                 "mod": "mr-list"
               },
               "size": {
+                "weight": 0.6000000238418579
+              }
+            },
+            {
+              "id": "secrets",
+              "type": "block",
+              "content": {
+                "mod": "secrets"
+              },
+              "size": {
                 "weight": 0.6
               }
             }
@@ -492,6 +502,11 @@
       "resizable": false
     }
   ],
+  "background": "chrome",
+  "terminal_padding": [
+    6,
+    18
+  ],
   "floating": [
     {
       "id": "better-alerts",
@@ -501,11 +516,6 @@
       "edge": "bottom",
       "align": "end"
     }
-  ],
-  "background": "chrome",
-  "terminal_padding": [
-    6,
-    18
   ],
   "titlebar": "none",
   "traffic_lights": [

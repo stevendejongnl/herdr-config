@@ -8,7 +8,7 @@ This folder is `~/.config/herdr-app`. The `.gitignore` lets through only my own 
 
 `layouts/main-copy.json` is a copy of Herdr's `main` layout with:
 
-- a sidebar with spaces, agents, open GitLab merge requests and a now playing bar
+- a sidebar with spaces, agents, open GitLab merge requests, secrets and a now playing bar
 - a side panel with Files, Changes (gitview) and Sessions
 - Better Alerts as a floating block
 
@@ -26,13 +26,21 @@ This folder is `~/.config/herdr-app`. The `.gitignore` lets through only my own 
 | now-playing | Media player bar for Spotify and any MPRIS player. | herdr-powertools and herdr-player, see its LICENSE | MIT |
 | revive | Resumes the agent of a terminal after a restart. | [dmazlum/herdr-revive](https://github.com/dmazlum/herdr-revive) | MIT |
 | sessions-history | List of closed agent sessions, with resume. Patched: reads every `~/.claude/accounts/*` folder, never sends a session to a model. | [inlet/herdr-sessions](https://github.com/inlet/herdr-sessions) | MIT |
+| new-menu | Herdr's New tab menu. Patched: Claude is two entries, Claude (work) and Claude (personal), started through the `ccw` / `ccp` shell functions so each account's settings and hooks apply. Only on this computer. | [herdrdev/herdr-app](https://github.com/herdrdev/herdr-app) | Apache-2.0 |
+| secrets | Sidebar section with the secret names of the focused project, their vault, and whether 1Password and Bitwarden are unlocked. Never shows a value. See [secrets/](secrets/README.md). | own | AGPL-3.0 |
 | sheet-side | Herdr's sidebar. Patched: the Agents list also shows the Claude terminals that auto-chat parked (`parked.js`). | [herdrdev/herdr-app](https://github.com/herdrdev/herdr-app) | Apache-2.0 |
-| sheet-tabs | Herdr's tab bar. Patched: a Sessions button. | [herdrdev/herdr-app](https://github.com/herdrdev/herdr-app) | Apache-2.0 |
+| sheet-tabs | Herdr's tab bar. Patched: a Sessions button; a Claude tab shows its account (`cs` for work, `ph` for personal, from `CLAUDE_CONFIG_DIR` in `accounts.js`), and work tabs have a green Claude icon. | [herdrdev/herdr-app](https://github.com/herdrdev/herdr-app) | Apache-2.0 |
 
 Each mod from another author keeps its own LICENSE file in its folder. Everything else in this repo is AGPL-3.0, see `LICENSE`.
+
+## Secrets for Claude
+
+`secrets/` gives Claude Code commands secrets from 1Password and Bitwarden without Claude
+seeing the values. See [secrets/README.md](secrets/README.md).
 
 ## Not in this repo
 
 - `mods/gitview/bin/herdr-gitview`: build it from [ChmaraX/herdr-gitview](https://github.com/ChmaraX/herdr-gitview). Its installer also writes `mods/gitview/config.json`.
 - World of Codecraft: get it from [kevinpardo/world-of-codecraft](https://github.com/kevinpardo/world-of-codecraft).
 - Revive hooks: run `node mods/revive/revive.mjs install` once per Claude Code account.
+- The secrets hook and `rbw`: see [secrets/README.md](secrets/README.md#install).
