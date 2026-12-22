@@ -1,6 +1,6 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, spaces, panes, knownAgents, run, openOverlay, closeOverlay, props, window, keys, shared, setShared } from "herdr";
+import { appHome, theme, spaces, panes, knownAgents, run, openOverlay, closeOverlay, props, window, keys, shared, setShared } from "herdr";
 
 // The last agents each machine reported, shown at once while knownAgents() checks again.
 const KNOWN = "new-menu.agents";
@@ -52,18 +52,19 @@ function formatShortcut(keys, mac) {
   }).join(", ");
 }
 
-// Local patch: Claude starts as one entry per account, through the ccw / ccp shell functions
-// (~/.aliases), so CLAUDE_CONFIG_DIR, and with it each account's hooks, is set. Only on this
-// computer: another machine may not have those functions.
+// Local patch: Claude starts as one entry per account, through bin/<account>/claude, which sets
+// CLAUDE_CONFIG_DIR as the ccw / ccp shell functions do, so each account's hooks apply. The
+// launcher is named claude: through `zsh -ic ccw` Herdr and Agent Chat did not know the program
+// at launch, and the tab stayed a terminal. Only on this computer.
 const CLAUDE_ACCOUNTS = [
-  { suffix: "work", name: "Claude (work)", command: "ccw" },
-  { suffix: "personal", name: "Claude (personal)", command: "ccp" },
+  { suffix: "work", name: "Claude (work)" },
+  { suffix: "personal", name: "Claude (personal)" },
 ];
 
 function withAccounts(agents, machine) {
   if (machine) return agents;
   return agents.flatMap(a => a.key !== "claude" ? [a] : CLAUDE_ACCOUNTS.map(account => (
-    { ...a, key: `claude-${account.suffix}`, name: account.name, run: ["zsh", "-ic", account.command] })));
+    { ...a, key: `claude-${account.suffix}`, name: account.name, run: [`${appHome()}/bin/${account.suffix}/claude`] })));
 }
 
 function shortcut(name) {

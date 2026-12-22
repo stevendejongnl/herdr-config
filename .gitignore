@@ -6,6 +6,7 @@
 !/keys.json
 !/settings.json
 !/secrets/
+!/bin/
 !/layouts/
 /layouts/*
 !/layouts/main-copy.json

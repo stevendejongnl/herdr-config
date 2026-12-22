@@ -1,0 +1,6 @@
+#!/bin/sh
+# Starts Claude Code on the personal account, as ccw / ccp in ~/.aliases do. Herdr's New tab menu
+# runs this: the file is named claude so Herdr and Agent Chat know the program at launch.
+export CLAUDE_PROFILE=personal
+export CLAUDE_CONFIG_DIR="$HOME/.claude/accounts/personal"
+exec /opt/claude-code/bin/claude "$@"

@@ -347,6 +347,16 @@ function usageCard(view, t, w, u) {
 
 /** The composer: the text, then the chips (attach, model, effort, permission mode, context)
  *  and on the right Stop (while Claude works) and Send, which queues while it works. */
+// Local patch: the input's border shows the Claude account of the session, from its folder
+// (~/.claude/accounts/<name>/projects/...): green for work, Claude orange for personal.
+const ACCOUNT_BORDERS = { work: "#98C379", personal: "#D97757" };
+
+function accountBorder(view) {
+  const folder = String(view.sess?.dir ?? view.sess?.path ?? "").replace(/\\/g, "/");
+  const name = folder.match(/\/\.claude\/accounts\/([^/]+)\//)?.[1];
+  return ACCOUNT_BORDERS[name] ?? null;
+}
+
 export function composer(view, t, w) {
   const working = view.status === "working";
   // Ticked options are an answer, so Send is on.
@@ -379,7 +389,7 @@ export function composer(view, t, w) {
       });
   const u = usageOf(view);
   const usage = (from) => view.usageOpen && (view.usageFrom ?? "ctx") === from ? usageCard(view, t, w, u) : null;
-  return v_flex().w_full().rounded(R.lg).bg(t.surface).border_1().border_color(K.line).relative()
+  return v_flex().w_full().rounded(R.lg).bg(t.surface).border_1().border_color(accountBorder(view) ?? K.line).relative()
     .when(view.images.length > 0, (v) => v.child(attachRow(view, t)))
     .when(Boolean(view.editing), (v) => v.child(h_flex().px(16).pt(10).gap(6).text_size(TS.meta()).text_color(t.dim)
       .child(icon("pencil", 12)).child("Editing a queued message ·")
