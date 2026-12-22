@@ -1225,14 +1225,51 @@ export default class Chat extends View {
     if (item.value === "bypassPermissions" && !sure) { this.menu.confirm = true; cx.notify(); return; }
     this.closeMenu(cx);
     this.focusInput();
+    this.modeTarget = null;
     this.busy(cx, (io) => this.p.send.switchMode(io, this.addr, item.value));
   }
 
+  // Local patch: Shift+Tab shows the next mode at once and switches the terminal to it in the
+  // background. Quick presses move the target on; one switch follows the last target, so the
+  // terminal can't lag behind the label and land in the wrong mode.
   cycleMode(cx) {
-    this.busy(cx, async (io) => { const r = await this.p.send.pressKey(io, this.addr, "shift+tab"); await io.pause(400); return r; });
+    this.modeTarget = this.nextMode(this.modeNow());
+    cx.notify();
+    if (this.modeSwitching) return;
+    this.modeSwitching = true;
+    this.busy(cx, (io) => this.followModeTarget(io));
   }
 
-  modeNow() { return this.line?.mode ?? this.tl?.mode ?? "default"; }
+  nextMode(from) {
+    const order = MODE_LIST.map((m) => m.value);
+    const start = Math.max(0, order.indexOf(from));
+    for (let step = 1; step <= order.length; step++) {
+      const next = order[(start + step) % order.length];
+      if (!this.missingModes?.has(next)) return next;
+    }
+    return from;
+  }
+
+  async followModeTarget(io) {
+    let r = { ok: true };
+    for (let i = 0; i < 10 && this.modeTarget; i++) {
+      const target = this.modeTarget;
+      r = await this.p.send.switchMode(io, this.addr, target);
+      if (r.reason === "nomode") {
+        // This session doesn't offer the mode: skip it from now on and go to the one after it.
+        (this.missingModes ??= new Set()).add(target);
+        if (this.modeTarget === target) this.modeTarget = this.nextMode(target);
+        continue;
+      }
+      if (!r.ok) break;
+      if (this.modeTarget === target) { this.line = { ...this.line, mode: target }; break; }
+    }
+    this.modeTarget = null;
+    this.modeSwitching = false;
+    return r;
+  }
+
+  modeNow() { return this.modeTarget ?? this.line?.mode ?? this.tl?.mode ?? "default"; }
 
   /** To the terminal: in a pane, its terminal's pane takes the keyboard; in a block that follows
    *  a map, this tab's entry goes (the layout shows its terminals again) and its pane is focused. */
