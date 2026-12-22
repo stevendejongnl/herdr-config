@@ -1,1 +1,1 @@
-{ "place": "none" }
+{ "place": "none", "title": "New tab", "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 250, "height": 512 } }

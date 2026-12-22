@@ -1,19 +1,15 @@
 // tmux keys: the prefix table from ~/.config/tmux/tmux.conf on Herdr commands.
 // Overlay copy (mod.open:tmux, bound to ctrl-b): waits for one key, runs it, closes.
-// Block copy (props.block, a zero-height layout block): takes `tmux.new-window` (ctrl-t), a new tab
-// in the focused pane's folder, as tmux's new-window -c "#{pane_current_path}".
+// Block copy (props.block, a zero-height layout block): takes `tmux.new-window` (ctrl-t): the New tab
+// popup (Terminal or an agent), as new-window would open a window.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { closeOverlay, focused, nextCommand, panes, props, run, theme } from "herdr";
+import { closeOverlay, focused, nextCommand, props, run, theme } from "herdr";
 
-function currentFolder() {
-  const pane = focused()?.pane;
-  return panes().find((p) => p.pane === pane)?.cwd ?? null;
-}
-
+// Local patch: the New tab popup (Terminal or an agent) in place of a plain terminal tab. Its new
+// tab starts in the focused terminal's folder, as new-window -c "#{pane_current_path}" did.
 function newWindow() {
-  const folder = currentFolder();
-  run("tab.new", folder ? { folder } : {});
+  run("mod.open", { name: "new-menu" });
 }
 
 function sendPrefix() {

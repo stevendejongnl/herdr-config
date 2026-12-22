@@ -47,7 +47,7 @@
     "ctrl-shift-?": "app.help",
     "ctrl-shift-b": "layout.toggle:sidebar",
     "ctrl-shift-n": "space.new",
-    "ctrl-shift-t": "tab.new",
+    "ctrl-shift-t": "mod.open:new-menu",
     "ctrl-shift-k": "mod.open:jump",
     "ctrl-shift-p": "app.palette",
     "ctrl-,": "app.settings",
