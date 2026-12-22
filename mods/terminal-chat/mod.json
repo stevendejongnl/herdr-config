@@ -1,6 +1,7 @@
 {
   "place": "none",
   "title": "Agent Chat",
+  "focusable": true,
   "overlay": { "width": 280, "height": 220 },
   "palette": [{ "title": "Open Agent Chat", "command": "mod.open", "args": { "name": "terminal-chat" }, "words": "agent chat terminal conversation claude" }]
 }

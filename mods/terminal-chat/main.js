@@ -10,7 +10,7 @@
 // while the window can't be seen.
 import { View, div, image, PathBuilder, Background } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, InputState, v_virtual_list, VirtualListScrollHandle, ScrollHandle, Scrollbar } from "gpui-base";
-import { theme, layout, shared, setShared, props, terminals, agents, panes, window, hc, exec, run, appHome, home, watchFolder, closeOverlay, pickFiles, checking, settings, layoutOptions, fonts, readTextFile, writeTextFile } from "herdr";
+import { theme, layout, shared, setShared, props, terminals, agents, panes, focused, nextCommand, window, hc, exec, run, appHome, home, watchFolder, closeOverlay, pickFiles, checking, settings, layoutOptions, fonts, readTextFile, writeTextFile } from "herdr";
 import { readdir, mkdir, unlink, readFile, writeFile } from "fs/promises";
 import { icon, programIcon, agentTitle, folderLabel, mentionText, activeTab, findNode } from "./ui.js";
 import { providerOf, PROVIDERS, FIRST } from "./providers/index.js";
@@ -134,6 +134,8 @@ export default class Chat extends View {
     try { cx.bind_keys(keyBindings()); } catch (e) { this.keysError = String(e?.message ?? e); }
     this.W = 0; this.H = 0; this.footH = 140;
     this.pvFocus = cx.focus_handle();
+    this.rootFocus = cx.focus_handle();
+    cx.spawn(async () => { for (;;) { if (await nextCommand() === "focus" && !this.preview) this.focusInput(); } });
   }
 
   /** Forget the shown session (another agent, or none). */
@@ -168,7 +170,7 @@ export default class Chat extends View {
     const loop = this.loop;
     cx.timer.after(0, (cx) => {
       if (loop !== this.loop || !shownNow(this.where)) return;
-      this.tick(cx); this.focusInput();
+      this.tick(cx); if (this.ownsTab(activeTab())) this.focusInput();
     });
   }
 
@@ -220,6 +222,7 @@ export default class Chat extends View {
     // One step at a time; one that never ends (its program hung) is given up after 30 s.
     if (this.ticking && Date.now() - this.ticking < 30000) return;
     if (!shownNow(this.where)) { this.stop(); return; }
+    this.followFocus();
     const mine = this.ticking = Date.now();
     try { await this.step(cx); } finally { if (this.ticking === mine) this.ticking = 0; }
   }
@@ -589,6 +592,42 @@ export default class Chat extends View {
     cx?.notify();
   }
   focusInput() { (this.slash ? this.single : this.input).focus(); }
+
+  /** A key that types a character while the chat itself (not its box) has the keyboard, for
+   *  example after a click in the history: the box takes the keyboard and the character. */
+  typeAnywhere(e, cx) {
+    if (!this.rootFocus.is_focused() || this.preview) return;
+    const m = e.modifiers ?? {};
+    if (!e.key_char || m.control || m.alt || m.platform || m.function) return;
+    const box = this.slash ? this.single : this.input;
+    const end = box.value().length;
+    box.set_selected_range({ start: end, end });
+    box.focus();
+    box.replace(e.key_char);
+    cx.stop_propagation();
+    cx.notify();
+  }
+
+  /** Every tab's chat copy keeps running, so only the copy of the shown tab takes the keyboard.
+   *  A chat on a parked terminal (auto-chat) belongs to the tab that parked it. */
+  ownsTab(tab) {
+    const terminal = this.where?.terminal;
+    if (!terminal) return true;
+    const parked = shared("auto-chat.parked");
+    const owner = parked && typeof parked === "object" ? Object.keys(parked).find((t) => parked[t] === terminal) : null;
+    return owner ? owner === tab : this.addr === terminal;
+  }
+
+  /** Typing goes to the chat box each time a chat pane of the shown tab gets the focus
+   *  (a click on it, pane.go, a tab switch, the window becoming active). Only on that change, so a search box in a
+   *  sidebar keeps the keyboard while the chat pane stays the focused pane. */
+  followFocus() {
+    const pane = window()?.active === false ? null : focused()?.pane ?? null;
+    const isChat = Boolean(pane && panes().some((x) => x.pane === pane && x.mod === "terminal-chat" && x.tab === activeTab() && this.ownsTab(x.tab)));
+    const arrived = isChat && this.chatPaneFocused !== pane;
+    this.chatPaneFocused = isChat ? pane : null;
+    if (arrived && !this.preview) this.focusInput();
+  }
 
   /** What the empty box says: what a message does now (queue, decline, answer, keep planning). */
   placeholderNow() {
@@ -1894,7 +1933,8 @@ export default class Chat extends View {
     const z = zoom();
     const root = v_flex().size_full().bg(t.canvas).rounded(8).overflow_hidden().relative().font_weight(font().weight)
       .on_size_change((size, cx) => { const W = size.width / z, H = size.height / z; if (W !== this.W || H !== this.H) { this.W = W; this.H = H; cx.notify(); } })
-      .on_drop((e, cx) => this.dropped(e.paths, cx));
+      .on_drop((e, cx) => this.dropped(e.paths, cx))
+      .track_focus(this.rootFocus).on_key_down((e, cx) => this.typeAnywhere(e, cx));
     if (onScreen && this.where.follow && wanted(this.where) !== this.addr) {
       return root.child(v_flex().flex_1().items_center().justify_center().text_size(TS.ui()).text_color(t.dim).child("Checking session…"));
     }
