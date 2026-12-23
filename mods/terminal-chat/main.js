@@ -91,7 +91,8 @@ function shownNow(p) {
   }
   if (!p?.terminal || paneCovered()) return false;
   const tab = activeTab();
-  return !tab?.includes("/") && panes().some((x) => x.mod === "terminal-chat" && x.tab === tab);
+  // Local patch: a tab of another machine ("vps/tb1") shows its chat too (providers/claude/remote.js).
+  return Boolean(tab) && panes().some((x) => x.mod === "terminal-chat" && x.tab === tab);
 }
 /** Whether a pane of the shown tab already shows a chat (to focus it instead of opening another). */
 
