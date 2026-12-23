@@ -125,7 +125,12 @@ export default class Chat extends View {
     this.makeInputs(FIRST.name);
     // The / menu's line: one row, whose ↑ ↓ Tab Esc reach the composer's key handler.
     this.single = InputState.new({ placeholder: "" });
-    this.single.on("submit", (e, cx) => { if (e.shift) this.leaveSlash(cx, "\n"); else this.submit(cx, { steer: Boolean(e.secondary) }); });
+    // A sent command (/clear, /model ...) empties the line and hides it: the keyboard goes back to the box.
+    this.single.on("submit", (e, cx) => {
+      if (e.shift) { this.leaveSlash(cx, "\n"); return; }
+      this.submit(cx, { steer: Boolean(e.secondary) });
+      if (!this.slash) cx.timer.after(0, () => { if (!this.slash && !this.preview) this.focusInput(); });
+    });
     this.single.on("change", (_e, cx) => this.typed(cx));
     this.slash = false; this.tokenN = 0;
     // The textarea takes ↑ ↓ Tab Esc as its own actions before any key handler hears them (GPUI
@@ -220,7 +225,7 @@ export default class Chat extends View {
 
   async tick(cx) {
     // One step at a time; one that never ends (its program hung) is given up after 30 s.
-    if (this.ticking && Date.now() - this.ticking < 30000) return;
+    if (this.ticking && Date.now() - this.ticking < 30000) { if (Date.now() - this.ticking > 1500) console.error(`TCDBG ${this.addr ?? "-"} busy ${Date.now() - this.ticking}ms`); return; }
     if (!shownNow(this.where)) { this.stop(); return; }
     this.followFocus();
     const mine = this.ticking = Date.now();
@@ -625,6 +630,7 @@ export default class Chat extends View {
     const pane = window()?.active === false ? null : focused()?.pane ?? null;
     const isChat = Boolean(pane && panes().some((x) => x.pane === pane && x.mod === "terminal-chat" && x.tab === activeTab() && this.ownsTab(x.tab)));
     const arrived = isChat && this.chatPaneFocused !== pane;
+    { const k = `${window()?.active}|${pane}|${isChat}|${arrived}`; if (k !== this.dbgKey) { this.dbgKey = k; console.error(`TCDBG ${this.addr ?? "-"} active=${window()?.active} pane=${pane} isChat=${isChat} arrived=${arrived} inputFocused=${this.input?.is_focused?.()}`); } }
     this.chatPaneFocused = isChat ? pane : null;
     if (arrived && !this.preview) this.focusInput();
   }
@@ -655,7 +661,7 @@ export default class Chat extends View {
       s.on("submit", (e, cx) => { if (!e.shift) this.submit(cx, { steer: Boolean(e.secondary) }); });
       s.on("change", (_e, cx) => this.typed(cx));
       s.on("paste_other", (_e, cx) => this.pasteImage(cx));
-      s.on("focus", (_e, cx) => { this.inputFocused = true; this.switchInput(this.placeholderNow(), cx); });
+      s.on("focus", (_e, cx) => { this.inputFocused = true; this.focusOwed = false; this.switchInput(this.placeholderNow(), cx); });
       s.on("blur", () => { this.inputFocused = false; });
       return [kind, s];
     }));
@@ -668,9 +674,14 @@ export default class Chat extends View {
   switchInput(kind, cx) {
     const want = this.inputs.get(kind);
     if (!want || want === this.input || this.slash || this.text() !== "" || this.images.length) return;
-    const focused = this.inputFocused;
+    // The swapped-out box leaves the tree and blurs before the new one is focused, and a render in
+    // that gap may switch again (the placeholder for "working" is drawn before the status says so).
+    // The keyboard is owed to whichever box is current when the timer runs, not to `want` alone.
+    const focused = this.inputFocused || this.focusOwed;
     this.input = want;
-    if (focused) cx.timer.after(0, () => { if (this.input === want) want.focus(); });
+    if (!focused) return;
+    this.focusOwed = true;
+    cx.timer.after(0, () => { if (this.focusOwed && !this.slash && !this.preview) this.input.focus(); });
   }
 
   /** Render: the placeholder that fits now, but only while the box doesn't have the keyboard: an
