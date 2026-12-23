@@ -4,7 +4,7 @@
 // HerdrAlerts.app, or osascript until that's built. It draws nothing, so a layout runs it as an
 // empty floating block, and it never runs a program from render.
 import { View, div } from "gpui-kit";
-import { agents, appHome, checking, exec, focused, hc, setBadge, shared, terminals, window } from "herdr";
+import { agents, appHome, checking, exec, focused, hc, notify, setBadge, shared, terminals, window } from "herdr";
 
 // Local patch: auto-chat parks a terminal while its tab shows the chat, and a parked terminal
 // is not in agents(). Add each parked one, with its tab, so chat mode alerts too.
@@ -99,6 +99,8 @@ class BetterAlerts extends View {
       if (before === a.status || subAgents.has(a.address)) continue;
       // Only needs-you and finished have a setting, so this also skips every other status.
       if (!this.settings.alerts[a.status]) continue;
+      // Local patch: log each transition it acts on, so a missed alert can be traced.
+      console.warn(`better-alerts: ${a.address} ${before ?? "new"} -> ${a.status}`);
       if (a.status === "done" && (!BUSY.has(before) || looking(a))) continue;
       this.post(a);
     }
@@ -132,6 +134,17 @@ class BetterAlerts extends View {
     const args = this.platform === "macos"
       ? ["-c", MAC_SCRIPT, "sh", this.helper, said.title, said.tab, said.message, target]
       : ["-c", DETACH, "sh", SCRIPT, said.title, escapeMarkup(said.body), target, command];
+    // Local patch: also a Herdr toast, next to the system notification. Clicking it focuses the agent.
+    try {
+      notify({
+        title: said.title,
+        body: said.body,
+        level: agent.status === "blocked" ? "warning" : "success",
+        action: { name: command, args: JSON.parse(target) },
+      });
+    } catch (error) {
+      console.warn(`better-alerts: couldn't post a Herdr toast: ${error}`);
+    }
     try {
       await exec("sh", args);
     } catch (error) {
