@@ -498,6 +498,29 @@ export function queued(view, t, w) {
       .child(all ? "Show fewer" : `Show all ${q.length} queued`).child(icon(all ? "chevron-up" : "chevron-down", 12))));
 }
 
+/** "1m 52s", "12s", "1h 4m": how long a subagent has run. */
+function elapsed(ms) {
+  const secs = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), sec = secs % 60;
+  return h ? `${h}h ${m}m` : m ? `${m}m ${sec}s` : `${sec}s`;
+}
+
+/** Local patch: the session's running background subagents, as Claude Code lists them under its
+ *  prompt box: type, task, what it does now and how long it has run. */
+export function subagents(view, t, w) {
+  const list = view.subagents ?? [];
+  if (!list.length) return null;
+  const now = Date.now();
+  return v_flex().w(w).pb(10).gap(4)
+    .children(list.map((a) => h_flex().id(`sub-${a.id}`).w_full().gap(8).items_center().text_size(TS.meta()).text_color(t.muted)
+      .tooltip([a.type, a.description, a.activity].filter(Boolean).join("\n"))
+      .child(spinnerIcon(12, t.working))
+      .child(div().flex_none().max_w(Math.floor(w * 0.35)).truncate().text_color(t.foreground).child(a.type))
+      .child(div().flex_none().max_w(Math.floor(w * 0.3)).truncate().child(a.description))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(a.activity))
+      .when(Boolean(a.started), (h) => h.child(div().flex_none().text_color(t.dim).child(elapsed(now - a.started))))));
+}
+
 /** A question Claude Code asks that the chat doesn't know (trust, an update…): to the terminal. */
 export function otherDialog(view, t, w) {
   const d = view.dialog;

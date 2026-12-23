@@ -29,7 +29,7 @@ import { checkFileBatch } from "./file-links.js";
 import { deliveryButtons, layoutSize, stemOf, runStart, measureOrder, centerFor, frameOf, atEnd, edges, snapStep, snap } from "./flow.js";
 import { picAt, rowTop, imageSize, fitScale, stepFrom, clampPan, zoomAt, frameBox, pageTo } from "./pics.js";
 import { EFFORT_TRACK } from "./composer.js";
-import { composer, slashMenu, atMenu, askDrawer, approval, planCard, queued, otherDialog } from "./composer.js";
+import { composer, slashMenu, atMenu, askDrawer, approval, planCard, queued, otherDialog, subagents } from "./composer.js";
 
 const QUEUE = "terminal-chat.queue";
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp)$/i;
@@ -149,6 +149,7 @@ export default class Chat extends View {
     this.addr = addr;
     this.imagePaste = null;
     this.sess = null; this.sessAt = 0; this.sessionUnverified = false; this.log = null; this.loading = false;
+    this.subagents = []; this.subSig = null; this.subAt = 0;
     this.rows = []; this.tl = null; this.dirty = true; this.readAt = 0;
     this.model = null; this.usage = null; this.todos = null; this.pendingTool = null;
     this.screenAt = 0; this.dialog = null; this.dialogAt = 0; this.dialogKind = null; this.line = {}; this.spin = null; this.bg = null;
@@ -278,7 +279,7 @@ export default class Chat extends View {
           this.withdrawn.clear(); this.claimed.clear(); this.lastSent = null;
           this.waitingForPrompt = false; this.dialog = null; this.screenAt = 0;
         }
-        this.sess = s; this.log = s.path ? new this.p.Log(s.path) : null; this.dirty = true;
+        this.sess = s; this.log = s.path ? new this.p.Log(s.path) : null; this.dirty = true; this.subagents = []; this.subSig = null; this.subAt = 0;
         this.limits = null; this.limitsText = null; this.compact = null;
         this.tl = null;
         this.rows = []; this.fileIndex = new Map(); this.checkingLinks = false; this.forget(); this.pinned = true; this.watching = null; this.seen = null; this.born.clear();
@@ -323,6 +324,14 @@ export default class Chat extends View {
       await this.readLimits();
       changed = true;
     }
+    // Local patch: the session's running background subagents, a strip above the chat box.
+    if (this.sess?.path && now - (this.subAt ?? 0) >= 3000) {
+      this.subAt = now;
+      const subs = await this.readSubagents();
+      if (!current()) return;
+      const sig = JSON.stringify(subs.map((s) => [s.id, s.activity]));
+      if (sig !== this.subSig || subs.length) { this.subSig = sig; this.subagents = subs; changed = true; }
+    }
     // The switch's change landed (or failed): its result shows in the usage card.
     if (this.p.usage.result() !== this.relay) { this.relay = this.p.usage.result(); changed = true; }
     // A view switch during a screen or limits read must not drain the hidden queue.
@@ -338,6 +347,16 @@ export default class Chat extends View {
     // Diagrams scrolled into view and not made yet (mermaid.js): made now, the chat redrawn after.
     if (this.diagrams.waiting) cx.spawn(async (cx) => { if (await this.diagrams.run()) cx.notify(); });
     if (changed) cx.notify();
+  }
+
+  /** Local patch: the running subagents beside this session's log (bin/claude-subagents.cjs). */
+  async readSubagents() {
+    const node = await nodeBin();
+    if (!node) return [];
+    const script = `${appHome().replace(/\\/g, "/")}/bin/claude-subagents.cjs`;
+    const r = await exec(node, [script, this.sess.path], { timeout: 8000 }).catch(() => null);
+    if (r?.code !== 0) return [];
+    try { return JSON.parse(r.stdout)[this.sess.path] ?? []; } catch { return []; }
   }
 
   async readLog(cx, moved = false) {
@@ -2030,6 +2049,7 @@ export default class Chat extends View {
       .on_size_change((size, cx) => { const h = Math.ceil(size.height / z); if (h !== this.footH) { this.footH = h; cx.notify(); } })
       .when(Boolean(tail), (v) => v.child(div().id("dialog-scroll").w(w).max_h(Math.max(96, H * 0.55))
         .overflow_y_scrollbar().child(tail)))
+      .when(Boolean(subagents(this, t, w)), (v) => v.child(subagents(this, t, w)))
       .when(Boolean(queued(this, t, w)), (v) => v.child(queued(this, t, w)))
       .when(this.sessionUnverified && !this.gone, v => v.child(div().w(w).pb(8).text_size(TS.meta()).text_color(t.muted)
         .child("Waiting for the current Claude Code session. Your draft is still here.")))

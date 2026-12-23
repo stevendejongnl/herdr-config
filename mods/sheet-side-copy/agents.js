@@ -1,6 +1,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { listedAgents } from "./parked.js";
+import { SubagentWatch } from "./subagents.js";
 import { terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
@@ -90,6 +91,7 @@ export class AgentList {
     catch { this.changed = {}; }
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
 
+    this.subagents = new SubagentWatch(cx);
     if (persist) cx.timer.every(30000, cx => { if (window()?.visible && listedAgents().length) cx.notify(); });
   }
 
@@ -237,7 +239,7 @@ export class AgentList {
     const pic = appIcon(k.program, 14, t);
     return h_flex().id(`helper-${parent}-${k.address}`).h(26).pl(28).pr(8).rounded(7).flex_none().items_center()
       .when(k.address === shown, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
-      .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
+      .on_click(() => k.subagent ? run("pane.focus", { pane: k.pane }) : run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
       .children(lines.map(line => div().self_start().mt(-4).w(9).h(17).mr(4).flex_none()
         .when(Boolean(line), el => el.border_l(1.5).border_color(t.input))
         .when(line === "└" || line === "├", el => el.border_b(1.5).rounded_bl(6))))
@@ -264,6 +266,12 @@ export class AgentList {
       if (!k.parent || k.state !== "live") continue;
       if (!families.has(k.parent)) families.set(k.parent, []);
       families.get(k.parent).push(k);
+    }
+    // Patch: Claude Code's background subagents (subagents.js) as helpers of their agent.
+    this.subagents.want(list);
+    for (const a of list) {
+      const subs = this.subagents.helpersOf(a);
+      if (subs.length) families.set(a.address, [...(families.get(a.address) ?? []), ...subs]);
     }
     const tree = (parent, lead = []) => {
       const members = families.get(parent) ?? [];
