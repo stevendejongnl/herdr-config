@@ -1,0 +1,6 @@
+{
+  "name": "ci",
+  "title": "CI",
+  "description": "Latest GitLab CI pipeline or GitHub Actions run for the branch each open tab is on.",
+  "place": "none"
+}

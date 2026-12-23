@@ -17,6 +17,7 @@
 /mods/*
 !/mods/auto-chat/
 !/mods/better-alerts/
+!/mods/ci/
 !/mods/gitview/
 !/mods/gitview-agents/
 !/mods/gitview-ask/
@@ -28,13 +29,13 @@
 !/mods/gitview-tracing/
 !/mods/jump/
 !/mods/mr-list/
-!/mods/new-menu/
+!/mods/new-menu-copy/
 !/mods/now-playing/
 !/mods/revive/
 !/mods/secrets/
 !/mods/sessions-history/
-!/mods/sheet-side/
-!/mods/sheet-tabs/
+!/mods/sheet-side-copy/
+!/mods/sheet-tabs-copy/
 !/mods/terminal-chat/
 !/mods/tmux/
 # generated type files and caches inside mods
