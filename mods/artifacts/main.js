@@ -64,12 +64,28 @@ function sortCards(cards) {
   });
 }
 
+// Herdr's JS runtime can ignore options passed to Intl and toLocaleString, so these use the local
+// getters. The machine runs in Europe/Amsterdam; times show in 24 hour notation.
+function twoDigits(number) {
+  return String(number).padStart(2, "0");
+}
+
+function parseTime(iso) {
+  if (!iso) return null;
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 function shortDate(iso) {
-  return iso ? String(iso).slice(0, 10) : "";
+  const date = parseTime(iso);
+  if (!date) return "";
+  return `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}`;
 }
 
 function fetchedLabel(iso) {
-  return iso ? String(iso).slice(0, 16).replace("T", " ") + " UTC" : "never";
+  const date = parseTime(iso);
+  if (!date) return "never";
+  return `${shortDate(iso)} ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
 }
 
 function accountColor(t, account) {
