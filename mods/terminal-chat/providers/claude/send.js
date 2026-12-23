@@ -10,6 +10,7 @@
 import { promptBody, stashHeld, parseDialog, rawDialog, statusLine, background } from "./live.js";
 import { isClaude } from "./parse.js";
 import { appHome, readTextFile, writeTextFile } from "herdr";
+import { machineOf } from "./remote.js";
 export { contentToMessage, messageToContent, imageParts } from "../../content.js";
 
 export const NOTES = {
@@ -22,6 +23,7 @@ export const NOTES = {
   changed: "The question changed: look again",
   nomode: "This session doesn't have that mode",
   cancelled: "Not sent: it's back in the box",
+  noimage: "Couldn't copy the picture to the other machine",
 };
 const refuse = (reason) => ({ ok: false, reason, note: NOTES[reason] });
 // Local diagnostic: keep the last screen that made a send refuse as "draft", to see what was read.
@@ -65,6 +67,21 @@ export function messageText(text, images = []) {
 }
 
 
+/** Local patch: a terminal on another machine can't open this computer's pictures, so each is
+ *  copied there first (hc put) and the message names where it landed. Null when a copy fails. */
+export async function placeImages(io, terminal, images = []) {
+  if (!machineOf(terminal) || !images?.length) return images ?? [];
+  const placed = [];
+  for (const path of images) {
+    const r = await io.hc(["put", "--json", terminal, String(path)]).catch(() => null);
+    let landed = null;
+    try { landed = r?.code === 0 ? JSON.parse(r.stdout).path : null; } catch { landed = null; }
+    if (typeof landed !== "string" || !landed) return null;
+    placed.push(landed);
+  }
+  return placed;
+}
+
 /** The terminal now: live, Claude still its program, and its status (working / blocked / done / idle). */
 export async function stateOf(io, terminal) {
   if (!/^[\w][\w:./-]*$/.test(terminal ?? "")) return { live: false };
@@ -87,13 +104,16 @@ export const readScreen = async (io, terminal) => (await io.hc(["read", terminal
  * the send. One already set aside can't be: then it refuses and leaves the line be.
  */
 export async function sendText(io, terminal, raw, { images = [], steer = false } = {}) {
-  const text = messageText(raw, images);
+  let text = messageText(raw, images);
   if (!text) return refuse("empty");
   const now = await stateOf(io, terminal);
   if (io.cancelled?.()) return refuse("cancelled");
   if (!now.live) return refuse("gone");
   if (now.status === "blocked") return refuse("blocked");
   if (now.status === "working" && !steer) return refuse("working");
+  const placed = await placeImages(io, terminal, images);
+  if (!placed) return refuse("noimage");
+  text = messageText(raw, placed);
   const screen = await readScreen(io, terminal);
   lastScreen = screen;
   const body = promptBody(screen);

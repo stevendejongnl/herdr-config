@@ -9,6 +9,7 @@ import { readdir } from "fs/promises";
 import { nodeBin } from "../../nodebin.js";
 import { attachArgument, attachedSession, localWorkers } from "./attached.js";
 import { projectSlug, parseLines } from "./parse.js";
+import { findRemoteSession, remoteHelper } from "./remote.js";
 
 const CHUNK = 1 << 20;          // 1 MiB a read
 const MOST = 32 * CHUNK;        // raw bytes before the helper strips pictures and caps exec output
@@ -41,9 +42,22 @@ async function helper() {
   })();
 }
 
-/** One range read: { size, from, to, records } (from/to: the bytes of the whole lines read). */
-async function readRange(path, mode, a, b, initial = CHUNK) {
-  const h = await helper();
+// Local patch: a reader for each other machine, found once each (remote.js).
+const remoteTools = new Map();
+
+async function remoteTool(machine) {
+  if (remoteTools.has(machine)) return remoteTools.get(machine);
+  const dir = HERE();
+  const sources = { node: await readTextFile(`${dir}/read.cjs`), python: await readTextFile(`${dir}/read.py`) };
+  const found = sources.node && sources.python ? await remoteHelper(exec, machine, sources) : null;
+  if (found) remoteTools.set(machine, found);
+  return found ?? { name: null, run: async () => ({ code: 1, stdout: "", stderr: "no helper" }) };
+}
+
+/** One range read: { size, from, to, records } (from/to: the bytes of the whole lines read).
+ *  machine: the log is on that machine (null: this computer). */
+async function readRange(path, mode, a, b, initial = CHUNK, machine = null) {
+  const h = machine ? await remoteTool(machine) : await helper();
   for (let max = initial; max <= MOST; max *= 2) {
     const r = await h.run([path, mode, String(a), String(b), String(max)]).catch(() => null);
     if (r?.code !== 0) return null;
@@ -88,7 +102,8 @@ async function claudeRoot(pid) {
 }
 
 export async function findSession(pid, known = null, cwd = null, machine = null, terminal = null) {
-  if (!Number.isSafeInteger(pid) || pid <= 0 || machine != null) return null;
+  if (machine != null) return findRemoteSession(exec, machine, pid, known, cwd);
+  if (!Number.isSafeInteger(pid) || pid <= 0) return null;
   const found = await claudeRoot(pid);
   const root = found.root;
   // The session file may be under Claude's own pid (a child of a wrapper shell); the session keeps
@@ -135,8 +150,9 @@ export async function findSession(pid, known = null, cwd = null, machine = null,
 
 /** One session's log as loaded so far. */
 export class Log {
-  constructor(path) {
+  constructor(path, machine = null) {
     this.path = path;
+    this.machine = machine;   // local patch: the machine the log is on (null: this computer)
     this.records = [];
     this.start = null;    // byte where the loaded part starts (0: the whole log is in)
     this.end = null;      // byte after its last whole line
@@ -146,12 +162,12 @@ export class Log {
 
   /** The last part of the log, the first time. */
   async open(since) {
-    let r = await readRange(this.path, "tail", 0, 0);
+    let r = await readRange(this.path, "tail", 0, 0, CHUNK, this.machine);
     if (!r) throw new Error("Couldn't open the conversation log");
     // A picture can push a pending prompt out of the initial tail. Include
     // the complete batch from the known dispatch boundary if still available.
     if (Number.isSafeInteger(since) && since >= 0 && since < r.from) {
-      const recent = await readRange(this.path, "after", since, 0, r.to - since);
+      const recent = await readRange(this.path, "after", since, 0, r.to - since, this.machine);
       if (recent?.from === since && recent.to >= r.to) r = recent;
     }
     Object.assign(this, { prepended: 0, records: r.records, start: r.from, end: r.to, size: r.size });
@@ -161,7 +177,7 @@ export class Log {
   /** What was added since the last read; true when something was. */
   async more(since) {
     if (this.end == null) return this.open(since);
-    const r = await readRange(this.path, "after", this.end, 0);
+    const r = await readRange(this.path, "after", this.end, 0, CHUNK, this.machine);
     if (!r) throw new Error("Couldn't read the conversation log");
     // A smaller file is a new one (rewritten): start over.
     if (r.size < this.end) return this.open();
@@ -175,7 +191,7 @@ export class Log {
   /** The part before what is loaded; the number of records added at the front. */
   async older() {
     if (!this.start) return 0;
-    const r = await readRange(this.path, "before", 0, this.start);
+    const r = await readRange(this.path, "before", 0, this.start, CHUNK, this.machine);
     if (!r || r.to !== this.start || r.from >= this.start) return 0;
     this.records.unshift(...r.records);
     this.prepended += r.records.length;

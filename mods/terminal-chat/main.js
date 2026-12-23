@@ -22,6 +22,7 @@ import { chatTheme, readingColumn, resolveAppearance } from "./appearance.js";
 import { nodeBin } from "./nodebin.js";
 import { items as listItems, draw, gapOf, padOf, idOf, setFont, font, fs, TS, diagramColors, skeleton } from "./timeline.js";
 import { Diagrams } from "./mermaid.js";
+import { machineOf } from "./providers/claude/remote.js";
 import { wantedKeys, keyContext, bindings as keyBindings, KEYS } from "./keys.js";
 import { LOOK } from "./look.js";
 import { fileProbe, openChatFile } from "./open-link.js";
@@ -61,17 +62,18 @@ async function registered(addr, session, provider) {
   const k = terminals().find(t => t.address === addr);
   const pid = k?.foreground?.pid ?? k?.pid;
   if (!session?.id || !pid || pid !== session.pid || k.state !== "live") return false;
-  const live = await provider.findSession(pid, session, k.foreground?.cwd ?? k.cwd, null, k).catch(() => null);
+  const live = await provider.findSession(pid, session, k.foreground?.cwd ?? k.cwd, machineOf(addr), k).catch(() => null);
   return live?.id === session.id && live.pid === pid && live.workerPid === session.workerPid && live.cwd === session.cwd;
 }
 
-/** The agent this copy shows: its pane's terminal, or the follow map's for the shown tab; else null. */
-const localAddress = addr => typeof addr === "string" && /^t[\w-]+$/.test(addr) ? addr : null;
+/** The agent this copy shows: its pane's terminal, or the follow map's for the shown tab; else null.
+ *  Local patch: a terminal on another machine ("vps/t7") too (providers/claude/remote.js). */
+const chatAddress = addr => typeof addr === "string" && /^(?:[^/\s]+\/)?t[\w-]+$/.test(addr) ? addr : null;
 function wanted(p) {
-  if (p?.terminal) return localAddress(p.terminal);
+  if (p?.terminal) return chatAddress(p.terminal);
   if (!p?.follow) return null;
   const tab = activeTab();
-  return tab && !tab.includes("/") ? localAddress(shared(p.follow)?.[tab]) : null;
+  return tab ? chatAddress(shared(p.follow)?.[tab]) : null;
 }
 /** Whether this copy shows now (the window visible): the stack's chat child, or its pane in the
  *  shown tab. A pane only knows its terminal, so any chat pane of the shown tab showing that
@@ -96,7 +98,8 @@ function shownNow(p) {
 // Kept for the module's life (a copy per window may run; each reads for itself).
 const catalogs = new Map();     // cwd -> { at, catalog }
 const onDisk = new Map();       // cwd -> { at, found }: the skill folders, looked at when the / menu opens
-const fileLists = new Map();    // cwd -> { at, files }
+const fileLists = new Map();    // cwd -> { at, files } (local patch: "machine:cwd" for another machine)
+const filesKey = (sess) => sess?.machine ? `${sess.machine}:${sess.cwd}` : sess?.cwd;
 const thumbs = new Map();       // picture path -> app-relative copy, or null while copying
 
 // Each agent's unsent message, by terminal address: the box is one, the drafts are each agent's.
@@ -201,7 +204,9 @@ export default class Chat extends View {
       const [head, ...rest] = this.queue(key);
       if (!sameMessage(head, m)) return;
       this.setQueue(rest, key);
-      const text = p.send.messageText(m.text, m.images);
+      const images = await p.send.placeImages({ hc }, addr, m.images);
+      if (!images) return;
+      const text = p.send.messageText(m.text, images);
       const r = await hc(["send", addr, ...(text.startsWith("-") ? ["--"] : []), text]).catch(() => null);
       if (r?.code !== 0) return;
     }
@@ -209,7 +214,8 @@ export default class Chat extends View {
 
   watch(cx) {
     const dir = this.sess?.dir, path = this.log?.path, loop = this.loop;
-    if (!dir || this.watching === dir) return;
+    // Local patch: a log on another machine can't be watched from here; step() reads it often.
+    if (!dir || this.watching === dir || this.sess?.machine) return;
     this.watchHandle?.cancel();
     this.watching = dir;
     const norm = (s) => String(s).replace(/\\/g, "/").toLowerCase();
@@ -267,7 +273,7 @@ export default class Chat extends View {
     // Which session: again every few seconds (/clear and /resume start another).
     if (!this.sess || this.sessionUnverified || now - this.sessAt > (this.sess.workerPid ? 1000 : 5000)) {
       this.sessAt = now;
-      const s = await this.p.findSession(k?.foreground?.pid ?? k?.pid, this.sess, k?.foreground?.cwd ?? k?.cwd, null, k);
+      const s = await this.p.findSession(k?.foreground?.pid ?? k?.pid, this.sess, k?.foreground?.cwd ?? k?.cwd, machineOf(addr), k);
       if (!current()) return;
       if (this.sessionUnverified !== !s) { this.sessionUnverified = !s; changed = true; }
       if (s && (s.id !== this.sess?.id || s.path !== this.sess?.path || s.pid !== this.sess?.pid || s.workerPid !== this.sess?.workerPid)) {
@@ -279,7 +285,7 @@ export default class Chat extends View {
           this.withdrawn.clear(); this.claimed.clear(); this.lastSent = null;
           this.waitingForPrompt = false; this.dialog = null; this.screenAt = 0;
         }
-        this.sess = s; this.log = s.path ? new this.p.Log(s.path) : null; this.dirty = true; this.subagents = []; this.subSig = null; this.subAt = 0;
+        this.sess = s; this.log = s.path ? new this.p.Log(s.path, s.machine ?? null) : null; this.dirty = true; this.subagents = []; this.subSig = null; this.subAt = 0;
         this.limits = null; this.limitsText = null; this.compact = null;
         this.tl = null;
         this.rows = []; this.fileIndex = new Map(); this.checkingLinks = false; this.forget(); this.pinned = true; this.watching = null; this.seen = null; this.born.clear();
@@ -292,7 +298,9 @@ export default class Chat extends View {
     // A hidden view drops its watch. On return the session can be identical but the log newer.
     if (this.loop && this.log && !this.watching) { this.watch(cx); this.dirty = true; this.screenAt = 0; }
     // The log: when the folder watch says it changed, and now and then while Claude works.
-    if (this.log && (this.dirty || moved || ((status === "working" || status === "blocked") && now - this.readAt > 3000))) {
+    // Local patch: a log on another machine has no folder watch, so it is read every 2 s.
+    const polled = Boolean(this.sess?.machine) && now - this.readAt > 2000;
+    if (this.log && (this.dirty || moved || polled || ((status === "working" || status === "blocked") && now - this.readAt > 3000))) {
       if (await this.readLog(cx, moved)) changed = true;
     }
     if (!current()) return;
@@ -325,7 +333,7 @@ export default class Chat extends View {
       changed = true;
     }
     // Local patch: the session's running background subagents, a strip above the chat box.
-    if (this.sess?.path && now - (this.subAt ?? 0) >= 3000) {
+    if (this.sess?.path && !this.sess.machine && now - (this.subAt ?? 0) >= 3000) {
       this.subAt = now;
       const subs = await this.readSubagents();
       if (!current()) return;
@@ -574,21 +582,23 @@ export default class Chat extends View {
   loadFiles(cx) {
     const cwd = this.sess?.cwd;
     if (!cwd || this.filesLoading) return;
-    const had = fileLists.get(cwd);
+    const key = filesKey(this.sess), on = this.sess?.machine ?? null;
+    const had = fileLists.get(key);
     if (had && Date.now() - had.at < 60000) return;
     this.filesLoading = true;
     cx.spawn(async (cx) => {
       let files = [];
-      const r = await exec("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd, timeout: 8000 }).catch(() => null);
+      // Local patch: a session on another machine lists that machine's folder (git only).
+      const r = await exec("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd, on, timeout: 8000 }).catch(() => null);
       if (r?.code === 0) files = r.stdout.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 20000);
-      else {
+      else if (!on) {
         for (const n of (await readdir(cwd).catch(() => [])) ?? []) {
           if (n.startsWith(".")) continue;
           const sub = await readdir(`${cwd}/${n}`).catch(() => null);
           if (sub) for (const m of sub.slice(0, 200)) files.push(`${n}/${m}`); else files.push(n);
         }
       }
-      fileLists.set(cwd, { at: Date.now(), files });
+      fileLists.set(key, { at: Date.now(), files });
       this.filesLoading = false;
       if (this.menu?.kind === "at") this.updateMenu();
       cx.notify();
@@ -826,7 +836,7 @@ export default class Chat extends View {
       const total = m.inline ? (cat?.commands ?? []).filter((c) => c.skill && c.source !== "MCP").length : cat?.commands.length ?? 0;
       this.menu = { kind: "slash", query: m.query, start: m.start, inline: Boolean(m.inline), items: list, at: Math.min(this.menu?.kind === "slash" ? this.menu.at : 0, Math.max(0, list.length - 1)), total };
     } else {
-      const list = fileItems(fileLists.get(cwd)?.files ?? [], m.query, 40);
+      const list = fileItems(fileLists.get(filesKey(this.sess))?.files ?? [], m.query, 40);
       this.menu = { kind: "at", query: m.query, start: m.start, items: list, at: 0 };
     }
     this.showDrawer(this.menu.kind);
@@ -2084,7 +2094,7 @@ export default class Chat extends View {
   /** The shown tab's agents the chat can show (the focused one first). */
   candidates() {
     const tab = activeTab();
-    return agents().filter((a) => a.tab === tab && !tab?.includes("/") && localAddress(a.address) && !a.machine && providerOf(a)).sort((x, y) => Number(y.focused) - Number(x.focused));
+    return agents().filter((a) => a.tab === tab && chatAddress(a.address) && providerOf(a)).sort((x, y) => Number(y.focused) - Number(x.focused));
   }
 
   /** From the palette: one agent in the tab opens at once; more show a list to pick from. */

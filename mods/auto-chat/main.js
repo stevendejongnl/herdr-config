@@ -5,7 +5,7 @@
 // `auto-chat.toggle` switches the focused tab between the two modes.
 // It lives in a zero-height layout block (props.watch), the one copy that is always shown.
 import { View, div } from "gpui-kit";
-import { agents, exec, focused, hc, home, nextCommand, panes, props, run, setShared, shared, spaces, terminals } from "herdr";
+import { agents, exec, focused, hc, nextCommand, panes, props, run, setShared, shared, spaces, terminals } from "herdr";
 
 const CHAT = "terminal-chat";
 const POLL_MS = 1500;
@@ -45,8 +45,12 @@ function isClaudeAgent(agent) {
   return agent.app === "claude-code" || agent.program?.key === "claude";
 }
 
-function isLocal(agent) {
-  return !String(agent.address).includes("/");
+// Local patch: Agent Chat also reads Claude terminals on other machines ("vps/t7"), so those
+// open in chat too. The machine of an address; null for this computer.
+function machineOf(terminal) {
+  const text = String(terminal ?? "");
+  const slash = text.lastIndexOf("/");
+  return slash > 0 ? text.slice(0, slash) : null;
 }
 
 function chatPane(tab) {
@@ -113,7 +117,7 @@ function isLive(terminal) {
 function tabTerminal(tab) {
   const parked = parkedMap()[tab];
   if (parked && isLive(parked)) return parked;
-  const inTab = agents().filter((agent) => agent.tab === tab && isClaudeAgent(agent) && isLocal(agent));
+  const inTab = agents().filter((agent) => agent.tab === tab && isClaudeAgent(agent));
   const focusedPane = panes().find((pane) => pane.tab === tab && pane.focused);
   const agent = inTab.find((a) => a.address === focusedPane?.terminal) ?? inTab[0] ?? null;
   return agent?.address ?? null;
@@ -129,20 +133,19 @@ async function deadSession(terminal) {
   return { session: labels["revive.session"], cwd: labels["revive.cwd"] ?? null };
 }
 
-// The account whose projects folder has the session's transcript ("work" or "personal").
-async function sessionAccount(session) {
-  const script = 'ls "$HOME"/.claude/accounts/*/projects/*/"$1".jsonl 2>/dev/null | head -n 1';
-  const result = await exec("sh", ["-c", script, "sh", session]).catch(() => null);
-  const match = result?.stdout?.match(/\/\.claude\/accounts\/([^/]+)\/projects\//);
-  return match ? match[1] : null;
-}
+// The account launcher of the session's transcript (bin/work/claude or bin/personal/claude), on
+// the machine the terminal was on. Prints nothing when there is no transcript or no launcher.
+const LAUNCHER = `f=$(ls "$HOME"/.claude/accounts/*/projects/*/"$1".jsonl 2>/dev/null | head -n 1)
+account=$(printf '%s' "$f" | sed -n 's|.*/\\.claude/accounts/\\([^/]*\\)/projects/.*|\\1|p')
+bin="$HOME/.config/herdr-app/bin/$account/claude"
+if [ -n "$account" ] && [ -x "$bin" ]; then printf '%s' "$bin"; fi`;
 
 // The command that resumes the session on its own account, or null (then a plain shell opens).
-async function resumeArgv(found) {
+async function resumeArgv(found, machine) {
   if (!found) return null;
-  const account = await sessionAccount(found.session);
-  if (!account) return null;
-  return [`${home()}/.config/herdr-app/bin/${account}/claude`, "--resume", found.session];
+  const result = await exec("sh", ["-c", LAUNCHER, "sh", found.session], { on: machine }).catch(() => null);
+  const launcher = result?.code === 0 ? result.stdout.trim() : "";
+  return launcher ? [launcher, "--resume", found.session] : null;
 }
 
 async function waitFor(find, cx) {
@@ -176,7 +179,7 @@ export default class AutoChat extends View {
     fillPrograms();
     const settling = Date.now() - this.started < SETTLE_MS;
     for (const agent of agents()) {
-      if (!isClaudeAgent(agent) || !isLocal(agent) || this.seen.has(agent.address)) continue;
+      if (!isClaudeAgent(agent) || this.seen.has(agent.address)) continue;
       this.seen.add(agent.address);
       if (settling || chatPane(agent.tab) || !terminalPane(agent.address)) continue;
       await this.showChat(agent.address, agent.tab, cx);
@@ -227,7 +230,7 @@ export default class AutoChat extends View {
     const dead = parkedMap()[tab];
     if (!chat || !dead) return;
     const found = await deadSession(dead);
-    const argv = await resumeArgv(found);
+    const argv = await resumeArgv(found, machineOf(dead));
     const before = new Set(panes().filter((p) => p.tab === tab && p.terminal).map((p) => p.terminal));
     run("pane.focus", { pane: chat.pane });
     run("terminal.open", { argv: argv ?? undefined, folder: found?.cwd ?? undefined, place: "right" });
