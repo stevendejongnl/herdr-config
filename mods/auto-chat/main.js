@@ -140,7 +140,7 @@ export default class AutoChat extends View {
 
   async watch(cx) {
     for (;;) {
-      await this.check(cx).catch(() => null);
+      await this.check(cx).catch((error) => console.error(`auto-chat: check failed: ${error?.stack ?? error}`));
       await cx.sleep(POLL_MS);
     }
   }
