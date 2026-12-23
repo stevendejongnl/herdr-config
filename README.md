@@ -50,3 +50,7 @@ seeing the values. See [secrets/README.md](secrets/README.md).
 - World of Codecraft: get it from [kevinpardo/world-of-codecraft](https://github.com/kevinpardo/world-of-codecraft).
 - Revive hooks: run `node mods/revive/revive.mjs install` once per Claude Code account.
 - The secrets hook and `rbw`: see [secrets/README.md](secrets/README.md#install).
+
+On a new machine, the `herdr` module of my arch config installs Herdr and clones this repo, and
+its `archsync` command keeps the repo in sync. Herdr state outside git (layout clicks, mod state in
+`shared.json`, the gitview binary) does not sync: copy it over by hand.
