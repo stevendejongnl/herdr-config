@@ -113,10 +113,27 @@ function isLive(terminal) {
   return terminals().some((t) => t.address === terminal && t.state === "live");
 }
 
-// The Claude terminal of a tab: its parked one, else the focused agent, else the first agent.
+// Local patch: a parked terminal carries its tab's id as a label, because another computer's
+// Herdr can't see this one's parked map. Ids in labels are the terminal machine's own: no prefix.
+const TAB_LABEL = "auto-chat.tab";
+const bareId = (id) => String(id ?? "").slice(String(id ?? "").lastIndexOf("/") + 1);
+
+function labelledTerminal(tab) {
+  const found = terminals().find((t) => t.state === "live" && t.labels?.[TAB_LABEL] === bareId(tab) && machineOf(t.address) === machineOf(tab));
+  return found?.address ?? null;
+}
+
+function setTabLabel(terminal, tab) {
+  hc(["label", terminal, `${TAB_LABEL}=${tab ? bareId(tab) : ""}`]).catch(() => null);
+}
+
+// The Claude terminal of a tab: its parked one (here, or labelled by any computer), else the
+// focused agent, else the first agent.
 function tabTerminal(tab) {
   const parked = parkedMap()[tab];
   if (parked && isLive(parked)) return parked;
+  const labelled = labelledTerminal(tab);
+  if (labelled) return labelled;
   const inTab = agents().filter((agent) => agent.tab === tab && isClaudeAgent(agent));
   const focusedPane = panes().find((pane) => pane.tab === tab && pane.focused);
   const agent = inTab.find((a) => a.address === focusedPane?.terminal) ?? inTab[0] ?? null;
@@ -195,6 +212,7 @@ export default class AutoChat extends View {
     if (!chat) return;
     rememberParked(tab, terminal);
     rememberProgram(tab, term.program);
+    setTabLabel(terminal, tab);
     run("terminal.park", { terminal });
     syncTitles();
     run("pane.focus", { pane: chat.pane });
@@ -209,6 +227,7 @@ export default class AutoChat extends View {
     }
     const term = await waitFor(() => terminalPane(terminal), cx);
     if (!term) return;
+    setTabLabel(terminal, null);
     rememberParked(tab, null);
     rememberProgram(tab, null);
     releaseTitle(tab);

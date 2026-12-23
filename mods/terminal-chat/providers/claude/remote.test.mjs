@@ -8,7 +8,7 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { machineOf, parseLocate, sessionInFolder, findRemoteSession, remoteHelper } from "./remote.js";
+import { machineOf, addressOnTab, parseLocate, sessionInFolder, findRemoteSession, remoteHelper } from "./remote.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MACHINE = process.env.HC_TEST_MACHINE;
@@ -38,6 +38,15 @@ test("machineOf gives the machine of a remote address only", () => {
   assert.equal(machineOf("t7"), null);
   assert.equal(machineOf("vps/t7"), "vps");
   assert.equal(machineOf(null), null);
+});
+
+test("addressOnTab reads a prop on the tab's machine", () => {
+  assert.equal(addressOnTab("t9", "tb1"), "t9");
+  assert.equal(addressOnTab("arch-workstation/t9", "tb1"), "t9");
+  assert.equal(addressOnTab("t9", "arch-workstation/tb1"), "arch-workstation/t9");
+  assert.equal(addressOnTab("arch-workstation/t9", "arch-workstation/tb1"), "arch-workstation/t9");
+  assert.equal(addressOnTab("not an address", "tb1"), null);
+  assert.equal(addressOnTab(undefined, "tb1"), null);
 });
 
 test("parseLocate reads a found session", () => {

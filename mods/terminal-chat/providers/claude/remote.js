@@ -15,6 +15,17 @@ export function machineOf(address) {
   return slash > 0 ? text.slice(0, slash) : null;
 }
 
+/** A pane prop's terminal address as this computer sees it. Props keep the address as the Herdr
+ *  that wrote them saw it ("t9" on the terminal's own computer, "vps/t9" from another one), and
+ *  every computer shares them. The terminal is on its tab's machine: its id, with that machine. */
+export function addressOnTab(address, tab) {
+  const text = typeof address === "string" ? address : "";
+  if (!/^(?:[^/\s]+\/)?t[\w-]+$/.test(text)) return null;
+  const id = text.slice(text.lastIndexOf("/") + 1);
+  const machine = machineOf(tab);
+  return machine ? `${machine}/${id}` : id;
+}
+
 // Prints the Claude folder and the pid whose sessions/<pid>.json exists, then that file. The pid
 // first, then its children (a wrapper shell), each in ~/.claude and each account folder, as
 // reader.js does here. Not found: the ~/.claude line, an empty line, then every session file of

@@ -22,7 +22,7 @@ import { chatTheme, readingColumn, resolveAppearance } from "./appearance.js";
 import { nodeBin } from "./nodebin.js";
 import { items as listItems, draw, gapOf, padOf, idOf, setFont, font, fs, TS, diagramColors, skeleton } from "./timeline.js";
 import { Diagrams } from "./mermaid.js";
-import { machineOf } from "./providers/claude/remote.js";
+import { machineOf, addressOnTab } from "./providers/claude/remote.js";
 import { wantedKeys, keyContext, bindings as keyBindings, KEYS } from "./keys.js";
 import { LOOK } from "./look.js";
 import { fileProbe, openChatFile } from "./open-link.js";
@@ -69,8 +69,10 @@ async function registered(addr, session, provider) {
 /** The agent this copy shows: its pane's terminal, or the follow map's for the shown tab; else null.
  *  Local patch: a terminal on another machine ("vps/t7") too (providers/claude/remote.js). */
 const chatAddress = addr => typeof addr === "string" && /^(?:[^/\s]+\/)?t[\w-]+$/.test(addr) ? addr : null;
+/** Local patch: the pane prop's address as this computer sees it (remote.js addressOnTab). */
+const onTabMachine = (addr, tab = activeTab()) => addressOnTab(addr, tab);
 function wanted(p) {
-  if (p?.terminal) return chatAddress(p.terminal);
+  if (p?.terminal) return onTabMachine(p.terminal);
   if (!p?.follow) return null;
   const tab = activeTab();
   return tab ? chatAddress(shared(p.follow)?.[tab]) : null;
@@ -646,7 +648,7 @@ export default class Chat extends View {
   /** Every tab's chat copy keeps running, so only the copy of the shown tab takes the keyboard.
    *  A chat on a parked terminal (auto-chat) belongs to the tab that parked it. */
   ownsTab(tab) {
-    const terminal = this.where?.terminal;
+    const terminal = onTabMachine(this.where?.terminal, tab);
     if (!terminal) return true;
     const parked = shared("auto-chat.parked");
     const owner = parked && typeof parked === "object" ? Object.keys(parked).find((t) => parked[t] === terminal) : null;
