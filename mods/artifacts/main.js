@@ -34,14 +34,19 @@ async function readSpaces() {
 }
 
 // The Chromium profile, by the name Chromium shows, that holds each account's claude.ai login.
-const PROFILE_NAMES = { work: "CloudSuite", personal: "Private" };
+// The first name a machine has is used: the personal profile is "Private" on one, "Steven" on another.
+const PROFILE_NAMES = { work: ["CloudSuite"], personal: ["Private", "Steven"] };
 
 // The profile's folder ("Profile 1"), found by its name in Chromium's Local State.
 async function profileDirectory(account) {
   const result = await exec("cat", [`${home()}/.config/chromium/Local State`], { timeout: 3000 });
   const profiles = JSON.parse(result.stdout).profile?.info_cache ?? {};
-  const wanted = PROFILE_NAMES[account];
-  return Object.keys(profiles).find((folder) => profiles[folder].name === wanted) ?? null;
+  const folders = Object.keys(profiles);
+  for (const wanted of PROFILE_NAMES[account] ?? []) {
+    const folder = folders.find((name) => profiles[name].name === wanted);
+    if (folder) return folder;
+  }
+  return null;
 }
 
 // setsid -f returns at once: Chromium keeps running after the click, exec does not wait for it.
