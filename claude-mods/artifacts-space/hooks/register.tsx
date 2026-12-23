@@ -6,6 +6,9 @@ import type { ArtifactCard, ArtifactSpace } from '../types'
 const PAGE_LIMIT = 100
 const MAX_PAGES = 5
 const FETCH_INTERVAL_MS = 10 * 60 * 1000
+// claude.ai's tools connect a little after session.start: a failed fetch is tried again soon.
+const RETRY_MS = 20 * 1000
+const MAX_RETRIES = 6
 
 const spaces = atom(
   { plugin: 'artifacts-space', key: 'spaces' } as const,
@@ -129,7 +132,7 @@ async function reloadCache($: EngineInterface): Promise<void> {
   await update($, active, current => current || Object.keys(cached).sort()[0] || '')
 }
 
-async function refreshOwnSpace($: EngineInterface): Promise<void> {
+async function refreshOwnSpace($: EngineInterface): Promise<boolean> {
   const account = await accountName($)
   await update($, isLoading, () => true)
   const previous = (await read($, spaces))[account]
@@ -144,12 +147,19 @@ async function refreshOwnSpace($: EngineInterface): Promise<void> {
   await update($, spaces, current => ({ ...current, [account]: space }))
   await update($, active, current => current || account)
   await update($, isLoading, () => false)
+  return !space.error
+}
+
+async function refreshWithRetries($: EngineInterface, retriesLeft: number): Promise<void> {
+  const isFetched = await refreshOwnSpace($)
+  if (isFetched || retriesLeft <= 0) return
+  $.clock.after(RETRY_MS, () => void refreshWithRetries($, retriesLeft - 1))
 }
 
 // Herdr's artifacts panel shows the lists this mod writes; this mod draws nothing itself.
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    void reloadCache($).then(() => refreshOwnSpace($))
+    void reloadCache($).then(() => refreshWithRetries($, MAX_RETRIES))
     $.clock.every(FETCH_INTERVAL_MS, () => void refreshOwnSpace($))
 
     return next(e)
