@@ -5,7 +5,7 @@
 // `auto-chat.toggle` switches the focused tab between the two modes.
 // It lives in a zero-height layout block (props.watch), the one copy that is always shown.
 import { View, div } from "gpui-kit";
-import { agents, focused, nextCommand, panes, props, run, setShared, shared, spaces, terminals } from "herdr";
+import { agents, exec, focused, hc, home, nextCommand, panes, props, run, setShared, shared, spaces, terminals } from "herdr";
 
 const CHAT = "terminal-chat";
 const POLL_MS = 1500;
@@ -119,6 +119,32 @@ function tabTerminal(tab) {
   return agent?.address ?? null;
 }
 
+// A restart or reboot ends a parked terminal: it had no pane, so nothing brought it back, and its
+// tab is left with a chat on a dead terminal. Revive's labels on it name the Claude session.
+async function deadSession(terminal) {
+  const result = await hc(["get", terminal, "--json"]).catch(() => null);
+  if (!result || result.code !== 0) return null;
+  const labels = JSON.parse(result.stdout).labels ?? {};
+  if (labels["revive.agent"] !== "claude" || !labels["revive.session"]) return null;
+  return { session: labels["revive.session"], cwd: labels["revive.cwd"] ?? null };
+}
+
+// The account whose projects folder has the session's transcript ("work" or "personal").
+async function sessionAccount(session) {
+  const script = 'ls "$HOME"/.claude/accounts/*/projects/*/"$1".jsonl 2>/dev/null | head -n 1';
+  const result = await exec("sh", ["-c", script, "sh", session]).catch(() => null);
+  const match = result?.stdout?.match(/\/\.claude\/accounts\/([^/]+)\/projects\//);
+  return match ? match[1] : null;
+}
+
+// The command that resumes the session on its own account, or null (then a plain shell opens).
+async function resumeArgv(found) {
+  if (!found) return null;
+  const account = await sessionAccount(found.session);
+  if (!account) return null;
+  return [`${home()}/.config/herdr-app/bin/${account}/claude`, "--resume", found.session];
+}
+
 async function waitFor(find, cx) {
   for (let tries = 0; tries < 20; tries++) {
     const found = find();
@@ -190,13 +216,35 @@ export default class AutoChat extends View {
   async commands(cx) {
     for (;;) {
       const name = await nextCommand();
-      if (name === "toggle") await this.toggle(cx).catch(() => null);
+      if (name === "toggle") await this.toggle(cx).catch((error) => console.error(`auto-chat: toggle failed: ${error?.stack ?? error}`));
     }
+  }
+
+  // Terminal mode for a tab whose parked terminal is dead: a new terminal resumes its session
+  // (or is a shell in its folder), then the chat pane closes. The new agent stays a terminal.
+  async reviveDead(tab, cx) {
+    const chat = chatPane(tab);
+    const dead = parkedMap()[tab];
+    if (!chat || !dead) return;
+    const found = await deadSession(dead);
+    const argv = await resumeArgv(found);
+    const before = new Set(panes().filter((p) => p.tab === tab && p.terminal).map((p) => p.terminal));
+    run("pane.focus", { pane: chat.pane });
+    run("terminal.open", { argv: argv ?? undefined, folder: found?.cwd ?? undefined, place: "right" });
+    const term = await waitFor(() => panes().find((p) => p.tab === tab && p.terminal && !before.has(p.terminal)), cx);
+    if (!term) return;
+    this.seen.add(term.terminal);
+    rememberParked(tab, null);
+    rememberProgram(tab, null);
+    releaseTitle(tab);
+    run("pane.close", { pane: chat.pane });
+    run("pane.focus", { pane: term.pane });
   }
 
   async toggle(cx) {
     const tab = focused()?.tab;
     const terminal = tab ? tabTerminal(tab) : null;
+    if (!terminal && tab && chatPane(tab)) return this.reviveDead(tab, cx);
     if (!terminal) return;
     if (chatPane(tab)) await this.showTerminal(terminal, tab, cx);
     else await this.showChat(terminal, tab, cx);
