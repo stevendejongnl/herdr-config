@@ -67,6 +67,30 @@ The hook checks the whole command text, so a heredoc that only mentions a blocke
 blocked too. It looks for secret files from Claude's working folder, not from a `cd` inside the
 command.
 
+## A script that needs a name: `--need`
+
+A script or skill that wants a secret can say so: `secret-run --need NAME=REF -- <command>`
+(repeat `--need` for more names). `REF` is the reference to map when the name is missing.
+
+| The name is | `secret-run` does |
+|---|---|
+| mapped in a project file or `global.env` | runs the command with the value, as usual |
+| not mapped and not declined | does not run the command, exits with code 3 and prints `secret-run: NEED NAME REF` |
+| declined | runs the command without the value, so the command uses its own way to get it |
+
+On exit code 3, Claude asks the user. After a yes it runs `secret-run add NAME REF`, which adds the
+line to `global.env` (commit and push that file), and runs the command again. After a no it runs
+`secret-run decline NAME`. The declined names live in `~/.local/state/secret-run/declined.json`
+(per computer, not in git). `secret-run declined` lists them, `secret-run forget NAME` removes one,
+and `add` removes the name from the list too.
+
+Example (octoquery):
+
+```
+secret-run --need OCTOQUERY_DB_USER=op://Employee/Octo\ Query/username \
+           --need OCTOQUERY_DB_PASS=op://Employee/Octo\ Query/password -- octoquery.sh ...
+```
+
 ## Speed
 
 - 1Password: all references of a command resolve in one `op inject` call. A small agent keeps
