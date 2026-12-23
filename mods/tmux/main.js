@@ -9,7 +9,7 @@ import { closeOverlay, focused, nextCommand, props, run, theme } from "herdr";
 // Local patch: the New tab popup (Terminal or an agent) in place of a plain terminal tab. Its new
 // tab starts in the focused terminal's folder, as new-window -c "#{pane_current_path}" did.
 function newWindow() {
-  run("mod.open", { name: "new-menu" });
+  run("mod.open", { name: "new-menu-copy" });
 }
 
 function sendPrefix() {
