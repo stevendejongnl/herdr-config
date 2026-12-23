@@ -1,0 +1,6 @@
+{
+  "name": "artifacts-space",
+  "version": "0.1.0",
+  "description": "Writes the claude.ai artifacts of this account to ~/.claude/shared/artifacts-space/<account>.json for the Herdr artifacts panel",
+  "types": "./types/index.d.ts"
+}

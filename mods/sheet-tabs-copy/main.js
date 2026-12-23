@@ -250,8 +250,9 @@ export default class Tabs extends View {
       this.selectedIndex = active;
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
-    // Local patch: the sessions-history mod's panel (layout block "session-history-panel").
-    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "session-history-panel"];
+    // Local patch: the sessions-history mod's panel (layout block "session-history-panel") and the
+    // artifacts mod's panel (layout block "artifacts-panel").
+    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "session-history-panel", "artifacts-panel"];
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
@@ -386,6 +387,7 @@ export default class Tabs extends View {
         .when(panelIcons && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
         .when(panelIcons && enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
         .when(panelIcons, el => el.child(panelButton("session-history-panel", "Sessions", "mods/sessions-history/history.svg")))
+        .when(panelIcons, el => el.child(panelButton("artifacts-panel", "Artifacts", "mods/artifacts/artifacts.svg")))
         .when(w?.buttons, el => el.child(h_flex().ml(compact ? 0 : 16).gap(compact ? 4 : 8).flex_none()
           .child(button("minimize", windowIcon("min"), "Minimize", () => run("window.minimize"), !windows, captionSize))
           .child(button("maximize", windowIcon(w.maximized ? "restore" : "max"), w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), !windows, captionSize))

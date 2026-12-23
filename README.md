@@ -9,7 +9,7 @@ This folder is `~/.config/herdr-app`. The `.gitignore` lets through only my own 
 `layouts/main-copy.json` is a copy of Herdr's `main` layout with:
 
 - a sidebar with spaces, agents, open GitLab merge requests, secrets and a now playing bar
-- a side panel with Files, Changes (gitview) and Sessions
+- a side panel with Files, Changes (gitview), Sessions and Artifacts
 - Better Alerts as a floating block
 
 ## Mods
@@ -19,6 +19,7 @@ This folder is `~/.config/herdr-app`. The `.gitignore` lets through only my own 
 | auto-chat | Opens Agent Chat in place of each new Claude Code terminal. `ctrl-alt-c` toggles chat and terminal. | own | AGPL-3.0 |
 | mr-list | Sidebar section with the open GitLab merge request of each tab's branch (uses `glab`). | own | AGPL-3.0 |
 | ci | Sidebar section under Merge requests with the latest GitLab CI pipeline or GitHub Actions run of each tab's branch, found by the pushed commit (uses `glab` and `gh`). A click opens it in the browser. | own | AGPL-3.0 |
+| artifacts | Side panel (Artifacts button in the tab bar) with the claude.ai artifacts of each Claude account as cards, one tab per account. A click opens the artifact in a Chromium app window (no tabs or address bar), in the account's own Chromium profile (CloudSuite for work, Private for personal, `PROFILE_NAMES` in `main.js`), so the claude.ai login already there is used. The lists come from the `artifacts-space` Claude Code mod, which each account's sessions run and which writes `~/.claude/shared/artifacts-space/<account>.json`. | own | AGPL-3.0 The lists come from the Claude Code mod in `claude-mods/artifacts-space`, which `bin/<account>/claude` loads with `--plugin-dir`: each running session writes its account's list to `~/.claude/shared/artifacts-space/<account>.json` every 10 minutes. The `claude-artifacts` tool it uses is only there in interactive sessions, not in `claude -p`. |
 | tmux | The tmux prefix keys from `~/.config/tmux/tmux.conf` as Herdr commands. Its new window keys (prefix c, Ctrl+T) open the New tab menu. | own | AGPL-3.0 |
 | terminal-chat | Agent Chat: a chat view on a Claude Code terminal. Patched: Ctrl+Shift+V paste, scroll in long terminal dialogs, the chat box takes the keyboard each time the chat pane gets focus, typing anywhere in the chat goes to the box, the box's border shows the Claude account (green for work, orange for personal), and Shift+Tab shows the next mode at once while the terminal follows the last one picked. | [Hon-Lu/herdr-threads](https://github.com/Hon-Lu/herdr-threads) | Apache-2.0 |
 | better-alerts | Desktop notifications when an agent is done or needs you. Patched: chat-mode terminals, the reply text under a custom status line. | [munza/herdr-mods](https://github.com/munza/herdr-mods) | Apache-2.0 |
@@ -30,7 +31,7 @@ This folder is `~/.config/herdr-app`. The `.gitignore` lets through only my own 
 | new-menu-copy | Clone of Herdr's New tab menu, also on Ctrl+Shift+T (`keys.json`) and from the tmux mod. Patched: key 1 is Terminal, 2 to 9 the agents; Claude is two entries, Claude (work) and Claude (personal), started through `bin/<account>/claude`, which sets `CLAUDE_CONFIG_DIR` as the `ccw` / `ccp` shell functions do, so each account's settings and hooks apply. They open in Agent Chat like plain Claude. Only on this computer. | [herdrdev/herdr-app](https://github.com/herdrdev/herdr-app) | Apache-2.0 |
 | secrets | Sidebar section with the secret names of the focused project, their vault, and whether 1Password and Bitwarden are unlocked. Never shows a value. See [secrets/](secrets/README.md). | own | AGPL-3.0 |
 | sheet-side-copy | Clone of Herdr's sidebar. Patched: the Agents list also shows the Claude terminals that auto-chat parked (`parked.js`). | [herdrdev/herdr-app](https://github.com/herdrdev/herdr-app) | Apache-2.0 |
-| sheet-tabs-copy | Clone of Herdr's tab bar. Patched: a Sessions button; a Claude tab shows its account (`cs` for work, `ph` for personal, from `CLAUDE_CONFIG_DIR` in `accounts.js`), and work tabs have a green Claude icon. | [herdrdev/herdr-app](https://github.com/herdrdev/herdr-app) | Apache-2.0 |
+| sheet-tabs-copy | Clone of Herdr's tab bar. Patched: Sessions and Artifacts buttons; a Claude tab shows its account (`cs` for work, `ph` for personal, from `CLAUDE_CONFIG_DIR` in `accounts.js`), and work tabs have a green Claude icon. | [herdrdev/herdr-app](https://github.com/herdrdev/herdr-app) | Apache-2.0 |
 
 Herdr restores its own version of a shipped mod on start when you edit it, so the patched
 mods are clones (`mod.clone`, a `-copy` folder) that Herdr never updates. `layouts/main-copy.json`,

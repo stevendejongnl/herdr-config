@@ -3,4 +3,5 @@
 # runs this: the file is named claude so Herdr and Agent Chat know the program at launch.
 export CLAUDE_PROFILE=personal
 export CLAUDE_CONFIG_DIR="$HOME/.claude/accounts/personal"
-exec /opt/claude-code/bin/claude "$@"
+# The artifacts-space Claude mod writes this account's artifact list for the Herdr artifacts panel.
+exec /opt/claude-code/bin/claude --plugin-dir "$HOME/.config/herdr-app/claude-mods/artifacts-space" "$@"

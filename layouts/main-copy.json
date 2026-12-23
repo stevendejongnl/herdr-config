@@ -457,6 +457,13 @@
                           "content": {
                             "mod": "sessions-history"
                           }
+                        },
+                        {
+                          "id": "artifacts-panel",
+                          "type": "block",
+                          "content": {
+                            "mod": "artifacts"
+                          }
                         }
                       ],
                       "active": "files"

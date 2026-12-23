@@ -1,0 +1,6 @@
+{
+  "name": "artifacts",
+  "title": "Artifacts",
+  "description": "The claude.ai artifacts of each Claude account as cards. A click opens one in a Chromium app window.",
+  "place": "none"
+}
