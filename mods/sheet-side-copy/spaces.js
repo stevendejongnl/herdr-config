@@ -227,6 +227,33 @@ export class SpaceList {
     return machine?.state === "unreachable" && /^a different core answers there \("[^"]+"\)$/.test(machine.why ?? "");
   }
 
+  // Hide a machine that is off: forget it here (its terminals keep running there)
+  // and keep what Connect needs to add it back.
+  disconnect(machine, cx) {
+    const name = machine.name;
+    if (this.reconnecting[name]?.busy) return;
+    const state = this.reconnecting[name] ??= { machine, removed: false };
+    state.parked = true;
+    state.busy = true;
+    state.error = null;
+    this.save("machines.reconnecting", this.reconnecting);
+    cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const r = await hc(["machine", "rm", name, "--json"]);
+        if (r.code !== 0) throw new Error(r.stderr || r.stdout || "Couldn't disconnect.");
+        state.removed = true;
+      } catch (e) {
+        state.error = String(e.message ?? e);
+        delete this.reconnecting[name];
+      }
+      state.busy = false;
+      this.save("machines.reconnecting", this.reconnecting);
+      this.refreshMachines(cx);
+      cx.notify();
+    });
+  }
+
   reconnect(machine, cx) {
     const name = machine.name;
     if (this.reconnecting[name]?.busy) return;
@@ -459,12 +486,15 @@ export class SpaceList {
         .when(!collapsed, el => el.child(div().flex_1().truncate().child(m ?? "This computer"))
           .when(!connected && !rebuilt && !login, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
           .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
-            .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
+            .child(div().max_w(140).truncate().child(repair?.error || (repair?.parked ? "disconnected ·" : "rebuilt ·")))
             .child(div().id(`machine-connect-${m}`).text_color(repair?.error ? t.blocked : t.muted)
               .hover(s => s.text_color(t.foreground))
-              .tooltip(repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.")
+              .tooltip(repair?.error || (repair?.parked ? "Add this machine back. It must be reachable." : "This machine was rebuilt or replaced. Click to connect to the new one."))
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
               .child(repair?.busy ? "Connecting…" : "Connect"))))
+          .when(Boolean(m) && !rebuilt, el => el.child(div().id(`machine-off-${m}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
+            .tooltip(`Hide ${m} until you click Connect. Its terminals keep running there.`)
+            .on_click((_e, cx) => { cx.stop_propagation(); if (machine) this.disconnect(machine, cx); }).child("\u00d7")))
           .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
             .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
           .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
