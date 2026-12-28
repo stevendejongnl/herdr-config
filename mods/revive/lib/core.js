@@ -1143,7 +1143,17 @@ export function unresumable(rec) {
  * The needs the shell doesn't meet: a variable it doesn't set, a `findIn`
  * flag always. The session then isn't resumed by itself.
  */
-export const unmet = (rec, env = {}) => (rec?.needs ?? []).filter((n) => n.startsWith("-") || !isSet(rec.agent, n, env[n]));
+export const unmet = (rec, env = {}) => (rec?.needs ?? []).filter((n) => n.startsWith("-") || (!shellSets(env).includes(n) && !isSet(rec.agent, n, env[n])));
+
+/**
+ * The variables the person's shell sets by itself when it runs the agent, such
+ * as a `claude` function that exports CLAUDE_CONFIG_DIR from the active
+ * profile. `REVIVE_SHELL_SETS=CLAUDE_CONFIG_DIR` (comma-separated) says so:
+ * a session with such a need then resumes by itself, because the shell
+ * supplies the value. Off by default: without a wrapper the resume would look
+ * in the wrong folder.
+ */
+export const shellSets = (env = {}) => String(env.REVIVE_SHELL_SETS ?? "").split(",").map((n) => n.trim()).filter(Boolean);
 
 /**
  * Whether the agent's `env` variable `name` counts as set to `value`: any

@@ -47,7 +47,7 @@ import { promisify } from "node:util";
 import {
   AGENTS, agentKey, carriedFlags, safeFlags, attendedFlags, restores, hookOwner, hookPayload, endAction, isOneShot, readRecord, labelArgs, clearArgs, resumedArgs, forgetArgs, recordArgs,
   stateOf, shouldResume, ownShell, promptShell, coreResumeShell, idleWrappedShell, resumeScript, resumeLine, shQuote, shJoin, validId, needsOf, shortId, needsHint, unresumable,
-  canonicalSession, sessionIdentity, isPowerShell, resumeScriptPwsh, notResumingLine, parseWinProcesses, psQuote, canRestore, codexResumeSession, command, greetsInline, typingAgentKey, canFork,
+  canonicalSession, sessionIdentity, shellSets, isPowerShell, resumeScriptPwsh, notResumingLine, parseWinProcesses, psQuote, canRestore, codexResumeSession, command, greetsInline, typingAgentKey, canFork,
 } from "./lib/core.js";
 import { agentDirs, claudeProject, claudeStartFolder, codexConversation, codexSessionFiles, findSession, savedCodexFork, sessionDir, snapshotSessionOnDisk, stoppedCodexAvailable } from "./lib/sessions.js";
 import { canStartWorktree, inspectWorktree, reconcileWorktree, submitWorktreeOperation } from "./lib/worktree.js";
@@ -605,10 +605,26 @@ function transcriptExists(rec, exists) {
   if (EXTENSION_AGENTS.includes(rec.agent)) return !rec.transcript || exists(rec.transcript);
   if (rec.agent === "copilot") return exists(join(copilotDir(), "session-state", rec.session));
   if (rec.agent !== "claude") return true;
-  const projects = join(claudeDir(), "projects");
   const file = `${rec.session}.jsonl`;
-  if (rec.cwd && exists(join(projects, claudeProject(rec.cwd), file))) return true;
-  return exists(projects) && readdirSync(projects).some((dir) => exists(join(projects, dir, file)));
+  return claudeProjectRoots(exists).some((projects) => {
+    if (rec.cwd && exists(join(projects, claudeProject(rec.cwd), file))) return true;
+    return exists(projects) && readdirSync(projects).some((dir) => exists(join(projects, dir, file)));
+  });
+}
+
+/**
+ * Where Claude Code's transcripts may be. With `REVIVE_SHELL_SETS` naming
+ * CLAUDE_CONFIG_DIR, the shell picks the folder when it runs `claude`, so
+ * every profile under ~/.claude/accounts counts too.
+ */
+function claudeProjectRoots(exists) {
+  const roots = [join(claudeDir(), "projects")];
+  if (!shellSets(process.env).includes("CLAUDE_CONFIG_DIR") || process.env.CLAUDE_CONFIG_DIR) return roots;
+  const accounts = join(homedir(), ".claude", "accounts");
+  try {
+    if (exists(accounts)) for (const name of readdirSync(accounts)) roots.push(join(accounts, name, "projects"));
+  } catch { /* no profiles to search */ }
+  return roots;
 }
 
 async function check(args) {
