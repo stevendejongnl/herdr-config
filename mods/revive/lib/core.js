@@ -1114,7 +1114,7 @@ export function needsCommand(rec, { dialect = "posix" } = {}) {
     const cd = rec.cwd ? `Set-Location -LiteralPath ${psQuote(rec.cwd)}; ` : "";
     return `${cd}& ${psQuote(argv[0])}${added}${argv.length > 1 ? ` ${argv.slice(1).map(psQuote).join(" ")}` : ""}`;
   }
-  const cd = rec.cwd ? `cd -- ${shQuote(rec.cwd)} && ` : "";
+  const cd = rec.cwd ? `builtin cd -- ${shQuote(rec.cwd)} && ` : "";
   return `${cd}${shJoin(argv.slice(0, 1))}${added}${argv.length > 1 ? ` ${shJoin(argv.slice(1))}` : ""}`;
 }
 
@@ -1133,9 +1133,10 @@ export function needsHint(rec, { dialect = "posix" } = {}) {
  * the check (`folder`, the recorded path), or it needs something Revive doesn't
  * carry (`needs`). The engine refuses these, and the dialog disables Resume.
  */
-export function unresumable(rec) {
+export function unresumable(rec, env = {}) {
   if (rec?.cwdRefused) return { folder: rec.cwdRefused };
-  if (rec?.needs?.length) return { needs: rec.needs };
+  const needs = (rec?.needs ?? []).filter((n) => !shellSets(env).includes(n));
+  if (needs.length) return { needs };
   return null;
 }
 
@@ -1370,7 +1371,7 @@ export function shouldResume(rec, { pid, since = null, shellPid, env = {} }) {
 }
 
 /**
- * `cd -- <folder> && <agent> … --resume <id>`, one line, or "". In PowerShell
+ * `builtin cd -- <folder> && <agent> … --resume <id>`, one line, or "". In PowerShell
  * (`dialect: "pwsh"`): `Set-Location -LiteralPath <folder>; & <agent> …`. A
  * PowerShell line carries no REVIVE_RESUME: it has no `VAR=x cmd` form, so
  * resumeScriptPwsh sets and unsets it around the agent instead.
@@ -1388,7 +1389,7 @@ export function resumeLine(rec, { unattended = false, dialect = "posix", greetin
   // (and compaction hooks) won't erase the flags omitted from its argv. A
   // later manual launch has its own environment and records its own flags.
   const context = unattended ? `REVIVE_RESUME=${shQuote(JSON.stringify({ agent: rec.agent, session: rec.session, flags: safeFlags(rec.agent, rec.flags ?? []) }))} ` : "";
-  return `${rec.cwd ? `cd -- ${shQuote(rec.cwd)} && ` : ""}${context}${[shJoin(argv), ...greet].join(" ")}`;
+  return `${rec.cwd ? `builtin cd -- ${shQuote(rec.cwd)} && ` : ""}${context}${[shJoin(argv), ...greet].join(" ")}`;
 }
 
 /**

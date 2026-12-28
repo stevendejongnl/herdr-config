@@ -990,7 +990,7 @@ async function snapshotGit(cwd) {
 const snapshotStore = (entry) => snapshotSessionOnDisk(entry, agentDirs(), homedir());
 
 function stoppedForkable(rec) {
-  if (unresumable(rec) || !snapshotFolder(rec.cwd)) return false;
+  if (unresumable(rec, process.env) || !snapshotFolder(rec.cwd)) return false;
   if (!snapshotId(rec.session, rec.agent)) return null;
   try {
     return rec.agent === "codex" ? stoppedCodexAvailable(rec) : snapshotStore(rec);
@@ -1157,7 +1157,7 @@ async function worktreePreview(t, procs, id) {
   if (!capability?.verifiedInHerdr) {
     throw new Error(`Worktree fork is disabled for ${AGENTS[rec.agent].name} until conversation history, session isolation and the destination are verified in Herdr.`);
   }
-  const fork = !unresumable(rec) && command(rec, "fork");
+  const fork = !unresumable(rec, process.env) && command(rec, "fork");
   if (!fork) throw new Error("This session's launch requirements prevent a worktree fork.");
   if (!snapshotId(rec.session, rec.agent) || !codexConversation(rec.session)) {
     throw new Error("No recorded Codex conversation with a message is available in this session store.");
@@ -1303,7 +1303,8 @@ function recoveryInfo(t, entry, procs, files, running) {
   const fg = t.foreground;
   if (!fg?.pid || !t.pid || !promptShell(fg.argv ?? []) ||
       (fg.pid !== t.pid && !idleWrappedShell(procs, fg, t.pid))) return blocked("No idle shell. Check the terminal first.");
-  if (rec.needs.length) return blocked(`Requires ${rec.needs.join(", ")}. Resume from its own shell.`);
+  const needed = rec.needs.filter((n) => !shellSets(process.env).includes(n));
+  if (needed.length) return blocked(`Requires ${needed.join(", ")}. Resume from its own shell.`);
   try {
     if (rec.cwdRefused && !present(rec.cwdRefused)) return missing("Working folder is missing.");
     if (!rec.cwd || !snapshotFolder(rec.cwd)) return blocked("Working folder could not be verified.");
@@ -1395,7 +1396,7 @@ async function resume(args, expected = null) {
   // Not sent without its folder (the agent would start elsewhere, with its
   // flags), nor without what it needs, and not forgotten: its sessions are
   // somewhere this shell may not look. The dialog says the same before a click.
-  const why = unresumable(rec);
+  const why = unresumable(rec, process.env);
   if (why?.folder) throw new Error(`Won't resume: its folder ${tilde(why.folder)} is missing, not yours, or writable by others.`);
   if (why?.needs) throw new Error(`Won't resume here: it ran with ${why.needs.join(", ")}, which Revive doesn't carry. ${needsHint(rec, { dialect })}`);
   if (!hasTranscript(rec)) {
